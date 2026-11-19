@@ -702,7 +702,7 @@ def start_import(session, **kwargs):
 	def msgClosed(ret):
 		if ret:
 			print("[XMLTVImport] Run manual starting import", file=log)
-			autoStartTimer.runImport()
+			AutoStartTimer.forSession(session).runImport()
 	if epgimport.isImportRunning():
 		msg = _("EPGImport\nImport of epg data is still in progress. Please wait.")
 		session.open(MessageBox, msg, MessageBox.TYPE_ERROR, timeout=10, close_on_any_key=True)
@@ -712,6 +712,7 @@ def start_import(session, **kwargs):
 
 
 def main(session, **kwargs):
+	AutoStartTimer.forSession(session)
 	session.openWithCallback(doneConfiguring, EPGImportConfig)
 
 
@@ -828,6 +829,14 @@ def restartEnigma(confirmed):
 # Autostart section
 
 class AutoStartTimer:
+	@classmethod
+	def forSession(cls, session):
+		global autoStartTimer, _session
+		_session = session
+		if autoStartTimer is None:
+			autoStartTimer = cls(session)
+		return autoStartTimer
+
 	def __init__(self, session):
 		self.session = session
 		self.prev_onlybouquet = config.plugins.epgimport.import_onlybouquet.value
@@ -839,7 +848,6 @@ class AutoStartTimer:
 		self.onceRepeatImport.callback.append(self.runImport)
 		self.pauseAfterFinishImportCheck = eTimer()
 		self.pauseAfterFinishImportCheck.callback.append(self.afterFinishImportCheck)
-		self.pauseAfterFinishImportCheck.startLongTimer(30)
 		config.misc.standbyCounter.addNotifier(self.standbyCounterChangedRunImport)
 		self.update()
 
@@ -881,6 +889,8 @@ class AutoStartTimer:
 		return wake
 
 	def runImport(self):
+		if epgimport.isImportRunning():
+			return
 		if self.prev_onlybouquet != config.plugins.epgimport.import_onlybouquet.value or self.prev_multibouquet != config.usage.multibouquet.value:
 			self.prev_onlybouquet = config.plugins.epgimport.import_onlybouquet.value
 			self.prev_multibouquet = config.usage.multibouquet.value
@@ -1047,14 +1057,10 @@ def onBootStartCheck():
 
 def autostart(reason, session=None, **kwargs):
 	"""called with reason=1 to during shutdown, with reason=0 at startup?"""
-	global autoStartTimer
-	global _session
 	print(f"[XMLTVImport] autostart ({reason}) occured at {int(time())}", file=log)
 	if reason == 0:  # and _session is None:
 		if session is not None:
-			_session = session
-			if autoStartTimer is None:
-				autoStartTimer = AutoStartTimer(session)
+			AutoStartTimer.forSession(session).pauseAfterFinishImportCheck.startLongTimer(30)
 			if config.plugins.epgimport.runboot.value != 4:
 				onBootStartCheck()
 		# If WE caused the reboot, put the box back in standby.
