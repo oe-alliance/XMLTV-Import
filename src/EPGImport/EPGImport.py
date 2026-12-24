@@ -7,8 +7,6 @@
 import gzip
 from os import statvfs, symlink, unlink
 from os.path import exists, getsize, join, splitext
-from requests import packages, Session
-from requests.exceptions import HTTPError, RequestException
 from secrets import choice
 from string import ascii_lowercase
 from time import localtime, mktime, time
@@ -18,9 +16,6 @@ import twisted.python.runtime
 
 import lzma
 from Components.config import config
-
-
-packages.urllib3.disable_warnings(packages.urllib3.exceptions.InsecureRequestWarning)
 
 # Used to check server validity
 HDD_EPG_DAT = "/hdd/epg.dat"
@@ -33,6 +28,12 @@ PARSERS = {"xmltv": "gen_xmltv", "genxmltv": "gen_xmltv"}
 
 def threadGetPage(url=None, file=None, urlheaders=None, success=None, fail=None, *args, **kwargs):
 	# print("[EPGImport][threadGetPage] url, file, args, kwargs", url, "   ", file, "   ", args, "   ", kwargs)
+	# The requests package is imported here, where it is needed, and not at the top of the
+	# file. Importing it takes seconds on a slow receiver, which would be added to the start
+	# of Enigma2 although a download only happens once in a while.
+	from requests import packages, Session
+	from requests.exceptions import HTTPError, RequestException
+	packages.urllib3.disable_warnings(packages.urllib3.exceptions.InsecureRequestWarning)
 	try:
 		s = Session()
 		s.headers = {}
